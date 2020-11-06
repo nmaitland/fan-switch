@@ -27,23 +27,7 @@
 #ifndef MULTI_CHANNEL_RELAY_H
 #define MULTI_CHANNEL_RELAY_H
 
-// Architecture specific include
-#if 1 || defined(ARDUINO_ARCH_AVR)
-    #define DEBUG_PRINT Serial
-#elif defined(ARDUINO_ARCH_SAM)
-    #define DEBUG_PRINT SerialUSB
-#elif defined(ARDUINO_ARCH_SAMD)
-    #define DEBUG_PRINT SerialUSB
-#elif defined(ARDUINO_ARCH_STM32F4)
-    #define DEBUG_PRINT SerialUSB
-#else
-    #pragma message("Not match any architecture.")
-    #define DEBUG_PRINT Serial
-#endif
-
-#include <Arduino.h>
-#include <Wire.h>
-
+#include <I2Cbus.hpp>
 
 #define CHANNEL1_BIT  0x01
 #define CHANNEL2_BIT  0x02
@@ -67,7 +51,7 @@ class Multi_Channel_Relay {
         Begin Multi Channel Relay by a I2C address.
         @param address can be changed by changeI2CAddress. Please refer to example change_i2c_address
     */
-    void begin(int address = 0x11, int sdaPin = -1, int sclPin = -1);
+    void begin(int address, gpio_num_t sdaPin, gpio_num_t sclPin);
 
     /**
         @brief Change device address from old_addr to new_addr.
@@ -122,6 +106,7 @@ class Multi_Channel_Relay {
   private:
     int _i2cAddr;  //  This is the I2C address you want to use
     int channel_state;  // Value to save channel state
+    I2C_t* theI2C_p;
 };
 
 

@@ -1,68 +1,72 @@
 
+#include "esp_log.h"
+
 #include <multi_channel_relay.h>
+#include "pins_arduino.h"
+
+
+static const char* TAG = "camera_demo";
 
 Multi_Channel_Relay relay;
 
-void setup() {
 
-    DEBUG_PRINT.begin(115200);
+extern "C" void app_main() {
 
-    while (!DEBUG_PRINT);
+    esp_log_level_set("wifi", ESP_LOG_WARN);
+    esp_log_level_set("gpio", ESP_LOG_WARN);
+    esp_log_level_set(TAG, ESP_LOG_INFO);
+
 
     // Set I2C address and start relay
-    relay.begin(0x11, SDA, SCL);
+    relay.begin(0x11, (gpio_num_t)SDA, (gpio_num_t)SCL);
 
     relay.scanI2CDevice();
 
 // while(1) {
     /* Begin Controlling Relay */
-    DEBUG_PRINT.println("Channel 1 on");
+    ESP_LOGI(TAG, "Channel 1 on");
     relay.turn_on_channel(1);
-    delay(500);
-    DEBUG_PRINT.println("Channel 2 on");
+    ets_delay_us(500000);
+    ESP_LOGI(TAG, "Channel 2 on");
     relay.turn_off_channel(1);
     relay.turn_on_channel(2);
-    delay(500);
-    DEBUG_PRINT.println("Channel 3 on");
+    ets_delay_us(500000);
+    ESP_LOGI(TAG, "Channel 3 on");
     relay.turn_off_channel(2);
     relay.turn_on_channel(3);
-    delay(500);
-    DEBUG_PRINT.println("Channel 4 on");
+    ets_delay_us(500000);
+    ESP_LOGI(TAG, "Channel 4 on");
     relay.turn_off_channel(3);
     relay.turn_on_channel(4);
-    delay(500);
+    ets_delay_us(500000);
     relay.turn_off_channel(4);
 
     relay.channelCtrl(CHANNEL1_BIT |
                       CHANNEL2_BIT |
                       CHANNEL3_BIT |
                       CHANNEL4_BIT);
-    DEBUG_PRINT.print("Turn all channels on, State: ");
-    DEBUG_PRINT.println(relay.getChannelState(), BIN);
+    ESP_LOGI(TAG, "Turn all channels on, State: %02x", relay.getChannelState());
 
-    delay(2000);
+    ets_delay_us(2000000);
 
     relay.channelCtrl(CHANNEL1_BIT |
                       CHANNEL3_BIT);
-    DEBUG_PRINT.print("Turn 1 3 channels on, State: ");
-    DEBUG_PRINT.println(relay.getChannelState(), BIN);
+    ESP_LOGI(TAG, "Turn 1 3 channels on, State: %02x", relay.getChannelState());
 
-    delay(2000);
+    ets_delay_us(2000000);
 
     relay.channelCtrl(CHANNEL2_BIT |
                       CHANNEL4_BIT);
-    DEBUG_PRINT.print("Turn 2 4 channels on, State: ");
-    DEBUG_PRINT.println(relay.getChannelState(), BIN);
+    ESP_LOGI(TAG, "Turn 2 4 channels on, State: %02x", relay.getChannelState());
 
-    delay(2000);
+    ets_delay_us(2000000);
 
 
     relay.channelCtrl(0);
-    DEBUG_PRINT.print("Turn off all channels, State: ");
-    DEBUG_PRINT.println(relay.getChannelState(), BIN);
+    ESP_LOGI(TAG, "Turn off all channels, State: %02x", relay.getChannelState());
 
-    delay(2000);
+    ets_delay_us(2000000);
 // }
+    while(1);
 }
 
-void loop() {}

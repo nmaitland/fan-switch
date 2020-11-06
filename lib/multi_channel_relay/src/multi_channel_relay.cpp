@@ -25,32 +25,24 @@
 #include <multi_channel_relay.h>
 
 Multi_Channel_Relay::Multi_Channel_Relay() {
-
+    theI2C_p = new I2C_t(I2C_NUM_0);
 }
 
-void Multi_Channel_Relay::begin(int address, int sdaPin, int sclPin ) {
-    Wire.begin(sdaPin, sclPin);
+void Multi_Channel_Relay::begin(int address, gpio_num_t sdaPin, gpio_num_t sclPin ) {
+    theI2C_p->begin(sdaPin, sclPin);
     channel_state = 0;
     _i2cAddr = address;
 
 }
 
 uint8_t Multi_Channel_Relay::getFirmwareVersion(void) {
-    Wire.beginTransmission(_i2cAddr);
-    Wire.write(CMD_READ_FIRMWARE_VER);
-    Wire.endTransmission();
-
-    Wire.requestFrom(_i2cAddr, 1);
-    //while(!Wire.available());
-    return Wire.read();
+    uint8_t ret;
+    theI2C_p->readByte(_i2cAddr, CMD_READ_FIRMWARE_VER, &ret);
+    return ret;
 }
 
 void Multi_Channel_Relay::changeI2CAddress(uint8_t old_addr, uint8_t new_addr) {
-    Wire.beginTransmission(old_addr);
-    Wire.write(CMD_SAVE_I2C_ADDR);
-    Wire.write(new_addr);
-    Wire.endTransmission();
-
+    theI2C_p->writeByte(_i2cAddr, CMD_SAVE_I2C_ADDR, new_addr);
     _i2cAddr = new_addr;
 }
 
@@ -60,74 +52,63 @@ uint8_t Multi_Channel_Relay::getChannelState(void) {
 
 void Multi_Channel_Relay::channelCtrl(uint8_t state) {
     channel_state = state;
-
-    Wire.beginTransmission(_i2cAddr);
-    Wire.write(CMD_CHANNEL_CTRL);
-    Wire.write(channel_state);
-    Wire.endTransmission();
+    theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
 void Multi_Channel_Relay::turn_on_channel(uint8_t channel) {
     channel_state |= (1 << (channel - 1));
-
-    Wire.beginTransmission(_i2cAddr);
-    Wire.write(CMD_CHANNEL_CTRL);
-    Wire.write(channel_state);
-    Wire.endTransmission();
+    theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
 void Multi_Channel_Relay::turn_off_channel(uint8_t channel) {
     channel_state &= ~(1 << (channel - 1));
-
-    Wire.beginTransmission(_i2cAddr);
-    Wire.write(CMD_CHANNEL_CTRL);
-    Wire.write(channel_state);
-    Wire.endTransmission();
+    theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
 uint8_t Multi_Channel_Relay::scanI2CDevice(void) {
-    byte error = 0, address = 0, result = 0;
-    int nDevices;
+    theI2C_p->scanner();
+    // byte error = 0, address = 0, result = 0;
+    // int nDevices;
 
-    DEBUG_PRINT.println("Scanning...");
+    // DEBUG_PRINT.println("Scanning...");
 
-    nDevices = 0;
-    for (address = 1; address <= 127; address++) {
-        // The i2c_scanner uses the return value of
-        // the Write.endTransmisstion to see if
-        // a device did acknowledge to the address.
-        Wire.beginTransmission(address);
-        error = Wire.endTransmission();
+    // nDevices = 0;
+    // for (address = 1; address <= 127; address++) {
+    //     // The i2c_scanner uses the return value of
+    //     // the Write.endTransmisstion to see if
+    //     // a device did acknowledge to the address.
+    //     theI2C_p->beginTransmission(address);
+    //     error = theI2C_p->endTransmission();
 
-        if (error == 0) {
-            result = address;
-            DEBUG_PRINT.print("I2C device found at address 0x");
-            if (address < 16) {
-                DEBUG_PRINT.print("0");
-            }
-            DEBUG_PRINT.print(address, HEX);
-            DEBUG_PRINT.println("  !");
+    //     if (error == 0) {
+    //         result = address;
+    //         DEBUG_PRINT.print("I2C device found at address 0x");
+    //         if (address < 16) {
+    //             DEBUG_PRINT.print("0");
+    //         }
+    //         DEBUG_PRINT.print(address, HEX);
+    //         DEBUG_PRINT.println("  !");
 
-            nDevices++;
-        } else if (error == 4) {
-            DEBUG_PRINT.print("Unknown error at address 0x");
-            if (address < 16) {
-                DEBUG_PRINT.print("0");
-            }
-            DEBUG_PRINT.println(address, HEX);
-        }
-    }
-    if (nDevices == 0) {
-        DEBUG_PRINT.println("No I2C devices found\n");
-        result = 0x00;
-    } else {
-        DEBUG_PRINT.print("Found ");
-        DEBUG_PRINT.print(nDevices);
-        DEBUG_PRINT.print(" devices\n");
-        if (nDevices != 1) {
-            result = 0x00;
-        }
-    }
+    //         nDevices++;
+    //     } else if (error == 4) {
+    //         DEBUG_PRINT.print("Unknown error at address 0x");
+    //         if (address < 16) {
+    //             DEBUG_PRINT.print("0");
+    //         }
+    //         DEBUG_PRINT.println(address, HEX);
+    //     }
+    // }
+    // if (nDevices == 0) {
+    //     DEBUG_PRINT.println("No I2C devices found\n");
+    //     result = 0x00;
+    // } else {
+    //     DEBUG_PRINT.print("Found ");
+    //     DEBUG_PRINT.print(nDevices);
+    //     DEBUG_PRINT.print(" devices\n");
+    //     if (nDevices != 1) {
+    //         result = 0x00;
+    //     }
+    // }
 
-    return result;
+    return 0;
 }
