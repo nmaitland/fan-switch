@@ -32,24 +32,24 @@ void setup() {
     delay(500);
     relay.turn_off_channel(4);
 
-    relay.channelCtrl(CHANNLE1_BIT |
-                      CHANNLE2_BIT |
-                      CHANNLE3_BIT |
-                      CHANNLE4_BIT);
+    relay.channelCtrl(CHANNEL1_BIT |
+                      CHANNEL2_BIT |
+                      CHANNEL3_BIT |
+                      CHANNEL4_BIT);
     DEBUG_PRINT.print("Turn all channels on, State: ");
     DEBUG_PRINT.println(relay.getChannelState(), BIN);
 
     delay(2000);
 
-    relay.channelCtrl(CHANNLE1_BIT |
-                      CHANNLE3_BIT);
+    relay.channelCtrl(CHANNEL1_BIT |
+                      CHANNEL3_BIT);
     DEBUG_PRINT.print("Turn 1 3 channels on, State: ");
     DEBUG_PRINT.println(relay.getChannelState(), BIN);
 
     delay(2000);
 
-    relay.channelCtrl(CHANNLE2_BIT |
-                      CHANNLE4_BIT);
+    relay.channelCtrl(CHANNEL2_BIT |
+                      CHANNEL4_BIT);
     DEBUG_PRINT.print("Turn 2 4 channels on, State: ");
     DEBUG_PRINT.println(relay.getChannelState(), BIN);
 

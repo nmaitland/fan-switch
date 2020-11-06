@@ -45,14 +45,14 @@
 #include <Wire.h>
 
 
-#define CHANNLE1_BIT  0x01
-#define CHANNLE2_BIT  0x02
-#define CHANNLE3_BIT  0x04
-#define CHANNLE4_BIT  0x08
-#define CHANNLE5_BIT  0x10
-#define CHANNLE6_BIT  0x20
-#define CHANNLE7_BIT  0x40
-#define CHANNLE8_BIT  0x80
+#define CHANNEL1_BIT  0x01
+#define CHANNEL2_BIT  0x02
+#define CHANNEL3_BIT  0x04
+#define CHANNEL4_BIT  0x08
+#define CHANNEL5_BIT  0x10
+#define CHANNEL6_BIT  0x20
+#define CHANNEL7_BIT  0x40
+#define CHANNEL8_BIT  0x80
 
 #define CMD_CHANNEL_CTRL					0x10
 #define CMD_SAVE_I2C_ADDR					0x11
