@@ -9,10 +9,11 @@ void setup() {
 
     while (!DEBUG_PRINT);
 
-    DEBUG_PRINT.printf("SDA = %d, SCL = %d\n", SDA, SCL);
-
     // Set I2C address and start relay
     relay.begin(0x11, SDA, SCL);
+
+    relay.scanI2CDevice();
+
 // while(1) {
     /* Begin Controlling Relay */
     DEBUG_PRINT.println("Channel 1 on");
