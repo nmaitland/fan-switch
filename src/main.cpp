@@ -4,6 +4,10 @@
 #include <multi_channel_relay.h>
 #include "pins_arduino.h"
 
+extern "C" {
+    #include <button.h> 
+}
+
 #define CONFIG_WS2812_NUM_LEDS 1
 #define WS2812_LED_RMT_TX_CHANNEL 0
 #define WS2812_LED_RMT_TX_GPIO 27
@@ -42,84 +46,52 @@ extern "C" void app_main() {
 
     ledColours.x = 0;
 
-    ESP_LOGI(TAG, "Red");
-    ledColours.r = 255;
-    ledColours.g = 0;
-    ledColours.b = 0;
-    ws2812_write_leds(*newLedState);
-    sleepMs(5000);
-
-    ESP_LOGI(TAG, "Green");
-    ledColours.r = 0;
-    ledColours.g = 255;
-    ledColours.b = 0;
-    ws2812_write_leds(*newLedState);
-    sleepMs(5000);
-
-    ESP_LOGI(TAG, "Blue");
-    ledColours.r = 0;
-    ledColours.g = 0;
-    ledColours.b = 255;
-    ws2812_write_leds(*newLedState);
-    sleepMs(5000);
-
-    ESP_LOGI(TAG, "All");
-    ledColours.r = 255;
-    ledColours.g = 255;
-    ledColours.b = 255;
-    ws2812_write_leds(*newLedState);
-    sleepMs(5000);
-
-    ESP_LOGI(TAG, "None");
-    ledColours.r = 0;
-    ledColours.g = 0;
-    ledColours.b = 0;
-    ws2812_write_leds(*newLedState);
-    sleepMs(5000);
-
     /* Begin Controlling Relay */
-    ESP_LOGI(TAG, "Channel 1 on");
-    relay.turn_on_channel(1);
-    sleepMs(500);
-    ESP_LOGI(TAG, "Channel 2 on");
-    relay.turn_off_channel(1);
-    relay.turn_on_channel(2);
-    sleepMs(500);
-    ESP_LOGI(TAG, "Channel 3 on");
-    relay.turn_off_channel(2);
-    relay.turn_on_channel(3);
-    sleepMs(500);
-    ESP_LOGI(TAG, "Channel 4 on");
-    relay.turn_off_channel(3);
-    relay.turn_on_channel(4);
-    sleepMs(500);
-    relay.turn_off_channel(4);
+    button_event_t ev;
+    QueueHandle_t button_events = button_init(PIN_BIT(G39));
+    int fanLevel = 0;
+    int lastFanLevel = -1;
+    while (true) {
+        
+        if (fanLevel != lastFanLevel) {
+            for (int i=0; i<4; i++) {
+                relay.turn_off_channel(i);
+            }
 
-    relay.channelCtrl(CHANNEL1_BIT |
-                      CHANNEL2_BIT |
-                      CHANNEL3_BIT |
-                      CHANNEL4_BIT);
-    ESP_LOGI(TAG, "Turn all channels on, State: %02x", relay.getChannelState());
+            switch(fanLevel) {
+                case 1:
+                ledColours.r = 0; ledColours.g = 5; ledColours.b = 0;
+                break;
+                case 2:
+                ledColours.r = 5; ledColours.g = 5; ledColours.b = 0;
+                break;
+                case 3:
+                ledColours.r = 5; ledColours.g = 0; ledColours.b = 0;
+                break;
+                case 0:
+                default:
+                ledColours.r = 0; ledColours.g = 5; ledColours.b = 5;
+            }
+            ws2812_write_leds(*newLedState);
 
-    sleepMs(2000);
+            // pause to make sure there is no overlap
+            sleepMs(500);
 
-    relay.channelCtrl(CHANNEL1_BIT |
-                      CHANNEL3_BIT);
-    ESP_LOGI(TAG, "Turn 1 3 channels on, State: %02x", relay.getChannelState());
+            if (fanLevel > 0) {
+                relay.turn_on_channel(fanLevel);
+            }
 
-    sleepMs(2000);
+            lastFanLevel = fanLevel;
+        }
 
-    relay.channelCtrl(CHANNEL2_BIT |
-                      CHANNEL4_BIT);
-    ESP_LOGI(TAG, "Turn 2 4 channels on, State: %02x", relay.getChannelState());
-
-    sleepMs(2000);
-
-
-    relay.channelCtrl(0);
-    ESP_LOGI(TAG, "Turn off all channels, State: %02x", relay.getChannelState());
-
-    sleepMs(2000);
-    
+        if (xQueueReceive(button_events, &ev, 1000/portTICK_PERIOD_MS)) {
+            if ((ev.pin == G39) && (ev.event == BUTTON_DOWN)) {
+                fanLevel++;
+                if (fanLevel > 3) {
+                    fanLevel = 0;
+                }
+            }
+        }
+    }
 }
 
