@@ -87,14 +87,14 @@ class Multi_Channel_Relay {
         @param channel, channel to control with (range form 1 to 8)
         @return None
     */
-    void turn_on_channel(uint8_t channel);
+    esp_err_t turn_on_channel(uint8_t channel);
 
     /**
         @brief Turn off on of 8 channels
         @param channel, channel to control with (range form 1 to 8)
         @return None
     */
-    void turn_off_channel(uint8_t channel);
+    esp_err_t turn_off_channel(uint8_t channel);
 
     /**
         @brief Scan I2C device, return the address if there is only one i2c device

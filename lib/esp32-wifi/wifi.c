@@ -9,11 +9,9 @@
 #include "esp_log.h"
 #include "esp_err.h"
 #include "esp_event.h"
-
 #include "esp_netif.h"
 
 #include "sdkconfig.h"
-
 #include "wifi.h"
 
 static const char* TAG = "wifi_config";
@@ -36,24 +34,24 @@ struct known_ap known_aps[] = {
 
 static void event_handler(void* ctx, esp_event_base_t event_base, int32_t event_id, void* event_data)
 {
-    EventGroupHandle_t evg = (EventGroupHandle_t)ctx;
+    EventGroupHandle_t xWifiEventGroup = (EventGroupHandle_t)ctx;
 
     if (event_base == WIFI_EVENT) {
         switch(event_id) {
         case WIFI_EVENT_STA_START:
             ESP_LOGI(TAG, "started");
-            xEventGroupSetBits(evg, STRT_BIT);
+            xEventGroupSetBits(xWifiEventGroup, STRT_BIT);
             break;
         case WIFI_EVENT_SCAN_DONE:
             ESP_LOGI(TAG, "Scan done");
-            xEventGroupSetBits(evg, SCAN_BIT);
+            xEventGroupSetBits(xWifiEventGroup, SCAN_BIT);
             break;
         case WIFI_EVENT_STA_CONNECTED:
             ESP_LOGI(TAG, "connected");
             break;
         case WIFI_EVENT_STA_DISCONNECTED:
             ESP_LOGI(TAG, "disconnected");
-            xEventGroupSetBits(evg, DISC_BIT);
+            xEventGroupSetBits(xWifiEventGroup, DISC_BIT);
             break;
         case WIFI_EVENT_STA_STOP:
             ESP_LOGI(TAG, "stopped");
@@ -67,7 +65,7 @@ static void event_handler(void* ctx, esp_event_base_t event_base, int32_t event_
         switch(event_id) {
         case IP_EVENT_STA_GOT_IP:
             ESP_LOGI(TAG, "dhcp");
-            xEventGroupSetBits(evg, DHCP_BIT);
+            xEventGroupSetBits(xWifiEventGroup, DHCP_BIT);
             break;
         default:
             ESP_LOGW(TAG, "Unhandled ip event (%d)", event_id);
@@ -76,36 +74,40 @@ static void event_handler(void* ctx, esp_event_base_t event_base, int32_t event_
     }
 }
 
-esp_err_t
-wifi_network_up()
-{
+#ifdef MONITOR_WIFI
+static void vMonitorWifi(void *pvParameters) {
+    while(1) {
+        wifi_ap_record_t ap;
+        esp_err_t result = esp_wifi_sta_get_ap_info(&ap);
+        switch (result) {
+            case ESP_OK: 
+                ESP_LOGI(TAG, "Connected - AP: %s - RSSI: %d", ap.ssid, ap.rssi);
+                if (ap.rssi < -90) {
+                    ESP_LOGI(TAG, "Forcing disconnect!");
+                    esp_wifi_disconnect();
+                }
+                break;
+            case ESP_ERR_WIFI_CONN:
+                ESP_LOGI(TAG, "Not initialised");
+                break;
+            case ESP_ERR_WIFI_NOT_CONNECT: 
+                ESP_LOGI(TAG, "Disconnected");
+                break;
+        }
+        vTaskDelay(2000 / portTICK_RATE_MS);
+    }
+}
+#endif
+
+static EventGroupHandle_t xWifiEventGroup = NULL;
+static void vConnectWifiStateMachine(void *pvParameters) {
     uint16_t apCount;
     wifi_ap_record_t *list = NULL;
-    int i = 0, j, f, match;
-
-    EventGroupHandle_t evg = xEventGroupCreate();
-
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-
-    xEventGroupClearBits(evg, STRT_BIT);
-
-    esp_event_handler_instance_t instance_any_id;
-    esp_event_handler_instance_t instance_got_ip;
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,
-                                                        ESP_EVENT_ANY_ID,
-                                                        &event_handler,
-                                                        evg,
-                                                        &instance_any_id));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT,
-                                                        ESP_EVENT_ANY_ID,
-                                                        &event_handler,
-                                                        evg,
-                                                        &instance_got_ip));
+    int match, f;
+    int i = 0;
+    int j;
+    int state = 0;
+    int done = 0;
 
     wifi_config_t wifi_config = {
         .sta = {
@@ -116,25 +118,17 @@ wifi_network_up()
             },
         },
     };
+
     wifi_scan_config_t scanConf =
         { .ssid = NULL, .bssid = NULL, .channel = 0, .show_hidden = true };
 
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config) );
-    ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_ERROR_CHECK(tcpip_adapter_set_hostname(TCPIP_ADAPTER_IF_STA ,"esp_fan"));
-
-    ESP_LOGI(TAG, "Initialised wifi client");
-
-    int state = 0;
-    int done = 0;
     while (!done) {
         switch (state) {
         case 0:
-            while (!(xEventGroupWaitBits(evg, STRT_BIT , pdFALSE, pdFALSE, portMAX_DELAY) & STRT_BIT));
-            xEventGroupClearBits(evg, SCAN_BIT);
+            while (!(xEventGroupWaitBits(xWifiEventGroup, STRT_BIT , pdFALSE, pdFALSE, portMAX_DELAY) & STRT_BIT));
+            xEventGroupClearBits(xWifiEventGroup, SCAN_BIT);
             ESP_ERROR_CHECK(esp_wifi_scan_start(&scanConf, 0));
-            while (!(xEventGroupWaitBits(evg, SCAN_BIT , pdFALSE, pdFALSE, portMAX_DELAY) & SCAN_BIT));
+            while (!(xEventGroupWaitBits(xWifiEventGroup, SCAN_BIT , pdFALSE, pdFALSE, portMAX_DELAY) & SCAN_BIT));
             apCount = 0;
             esp_wifi_scan_get_ap_num(&apCount);
             if (!apCount) break;
@@ -160,23 +154,91 @@ wifi_network_up()
             strncpy((char *)wifi_config.sta.password, (char *)known_aps[j-1].password, 64);
             ESP_LOGI(TAG, "Setting WiFi configuration SSID %s...", (char *)wifi_config.sta.ssid);
             esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
-            xEventGroupClearBits(evg, DISC_BIT | DHCP_BIT);
+            xEventGroupClearBits(xWifiEventGroup, DISC_BIT | DHCP_BIT);
             esp_wifi_connect();
             ESP_LOGI(TAG, "Waiting for IP address...");
             state = 2;
             /* falls through */
         case 2:
-            f = xEventGroupWaitBits(evg, DHCP_BIT|DISC_BIT , pdFALSE, pdFALSE, portMAX_DELAY);
-            if (f & DISC_BIT) state = 1;
-            done = f & DHCP_BIT;
+            f = xEventGroupWaitBits(xWifiEventGroup, DHCP_BIT|DISC_BIT , pdFALSE, pdFALSE, portMAX_DELAY);
+            if (f & DISC_BIT) { 
+                state = 1; 
+            } 
+            else if (f & DHCP_BIT) {
+                state = 3;
+            }
+            break;
+        case 3:
+            // wait for a disconnect
+            f = xEventGroupWaitBits(xWifiEventGroup, DISC_BIT , pdFALSE, pdFALSE, portMAX_DELAY);
+            if (f & DISC_BIT) { 
+                state = 0; 
+            } 
         }
     }
-    free(list);
+}
 
-    /* The event will not be processed after unregister */
-    ESP_ERROR_CHECK(esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, instance_got_ip));
-    ESP_ERROR_CHECK(esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id));
-    vEventGroupDelete(evg);
+esp_err_t wifi_network_up()
+{
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    esp_netif_t *esp_netif = NULL;
+    esp_netif = esp_netif_next(esp_netif);
+    if (NULL != esp_netif) {
+        ESP_ERROR_CHECK(esp_netif_set_hostname(esp_netif, "esp_fan"));
+    }
+    else {
+        ESP_LOGE(TAG, "esp_netif is NULL!! Can't set hostname");
+    }
+
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+
+    xWifiEventGroup = xEventGroupCreate();
+    configASSERT(xWifiEventGroup);
+    xEventGroupClearBits(xWifiEventGroup, STRT_BIT);
+
+    esp_event_handler_instance_t instance_any_id;
+    esp_event_handler_instance_t instance_got_ip;
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,
+                                                        ESP_EVENT_ANY_ID,
+                                                        &event_handler,
+                                                        xWifiEventGroup,
+                                                        &instance_any_id));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT,
+                                                        ESP_EVENT_ANY_ID,
+                                                        &event_handler,
+                                                        xWifiEventGroup,
+                                                        &instance_got_ip));
+
+    wifi_config_t wifi_config = {
+        .sta = {
+            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            .pmf_cfg = {
+                .capable = true,
+                .required = false
+            },
+        },
+    };
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config) );
+    ESP_ERROR_CHECK(esp_wifi_start());
+
+    ESP_LOGI(TAG, "Initialised wifi client");
+
+    // create led brightness tasks
+    TaskHandle_t xHandle = NULL;
+    xTaskCreate(vConnectWifiStateMachine, "ConnectWifi", 4096, NULL, tskIDLE_PRIORITY, &xHandle);
+    configASSERT(xHandle);
+
+#ifdef MONITOR_WIFI
+    xTaskCreate(vMonitorWifi, "MonitorWifi", 4096, NULL, tskIDLE_PRIORITY, &xHandle);
+    configASSERT(xHandle);
+#endif
 
     return ESP_OK;
 }

@@ -117,25 +117,33 @@ static esp_err_t temperature_data_get_handler(httpd_req_t *req)
 /* get handler for setting fan speed */
 static esp_err_t fan_level_get_handler(httpd_req_t *req)
 {
+    int fanSpeed = -1;
     httpd_resp_set_type(req, "application/json");
+    cJSON *root = cJSON_CreateObject();
+
     ESP_LOGI(REST_TAG, "Received fan get request: %s", req->uri);
     int url_len = strlen("/api/v1/fan/");
     if (strlen(req->uri) < url_len + 1) {
-        httpd_resp_sendstr(req, "Update fan speed failed - no parameter");
+        fanSpeed = getFanSpeed();
+        cJSON_AddNumberToObject(root, "fanSpeed", fanSpeed);
     }
     else {
         if (req->uri[url_len] == '+') {
-            increaseFanSpeed();
-            httpd_resp_sendstr(req, "Increase fan speed successful");
+            fanSpeed = increaseFanSpeed();
+            cJSON_AddNumberToObject(root, "fanSpeed", fanSpeed);
         }
         else if (req->uri[url_len] == '-') {
-            decreaseFanSpeed();
-            httpd_resp_sendstr(req, "Decrease fan speed successful");
+            fanSpeed = decreaseFanSpeed();
+            cJSON_AddNumberToObject(root, "fanSpeed", fanSpeed);
         }
         else {
-            httpd_resp_sendstr(req, "Update fan speed failed - unrecognised parameter");
+            httpd_resp_set_status(req, HTTPD_400);
         }
     }
+    const char *response = cJSON_Print(root);
+    httpd_resp_sendstr(req, response);
+    free((void *)response);
+    cJSON_Delete(root);
 
     return ESP_OK;
 }

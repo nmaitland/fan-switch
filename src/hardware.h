@@ -17,4 +17,6 @@ void setLedColour(const LedState_t &newLedColours);
 void vDetectAndChangeFanSpeed(void *pvParameters);
 int increaseFanSpeed();
 int decreaseFanSpeed();
+int getFanSpeed();
+
 

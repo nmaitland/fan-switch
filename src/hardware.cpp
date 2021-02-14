@@ -10,16 +10,19 @@ extern "C" {
 }
 
 static const char* TAG = "hardware";
+static const int RELAY_DISCONNECT_DELAY_MS = 250;
 
-static int lastFanLevel = -1;
-static int fanLevel = 0;
+// must be semaphore protected!
+static int currentFanSpeed = 0;
 static SemaphoreHandle_t xFanSemaphore = NULL;
+
 static SemaphoreHandle_t xLedSemaphore = NULL;
 
 Multi_Channel_Relay relay;
 
 void hardwareInitialise() {
     // Set I2C address and start relay
+    ESP_LOGI(TAG, "Initialising Relays");
     relay.begin(0x11, (gpio_num_t)SDA, (gpio_num_t)SCL);
     relay.scanI2CDevice();
 
@@ -29,11 +32,14 @@ void hardwareInitialise() {
     xFanSemaphore = xSemaphoreCreateMutex();
     configASSERT(xFanSemaphore);
 
-    lastFanLevel = -1;
-    fanLevel = 0;
+    currentFanSpeed = 0;
 
     // init led control
+    ESP_LOGI(TAG, "Initialising LED");
     ws2812_control_init();
+
+    ESP_LOGI(TAG, "Initialising fan speed to zero");
+    decreaseFanSpeed();
 }
 
 typedef struct LedBrightness {
@@ -54,6 +60,7 @@ void setLedIntensity(const int newIntensity) {
         ledHwValues.r = currentLedColours.r * newIntensity / 256;
         ledHwValues.b = currentLedColours.b * newIntensity / 256;
         ledHwValues.g = currentLedColours.g * newIntensity / 256;
+        ESP_LOGD(TAG, "Intensity: Writing LEDs %d, %d, %d", ledHwValues.r, ledHwValues.g, ledHwValues.b);
         ws2812_write_leds(*((led_state*)&ledHwValues));
         currentIntensity = newIntensity;
         xSemaphoreGive( xLedSemaphore );
@@ -67,6 +74,7 @@ void setLedColour(const LedState_t &newLedColours) {
         ledHwValues.r = newLedColours.r * currentIntensity / 256;
         ledHwValues.b = newLedColours.b * currentIntensity / 256;
         ledHwValues.g = newLedColours.g * currentIntensity / 256;
+        ESP_LOGD(TAG, "Colour: writing LEDs %d, %d, %d", ledHwValues.r, ledHwValues.g, ledHwValues.b);
         ws2812_write_leds(*((led_state*)&ledHwValues));
         currentLedColours = newLedColours;
         xSemaphoreGive( xLedSemaphore );
@@ -74,16 +82,17 @@ void setLedColour(const LedState_t &newLedColours) {
 }
 
 // Task to switch fan between levels
-int changeFanSpeed(int fanLevel)
+int changeFanSpeed(int fanSpeed)
 {
-    if (fanLevel != lastFanLevel) {
-        for (static int i=0; i<4; i++) {
-            relay.turn_off_channel(i);
+    if (fanSpeed != currentFanSpeed) {
+        for (int i=0; i<4; i++) {
+            esp_err_t result = relay.turn_off_channel(i);
+            ESP_LOGD(TAG, "Turning off relay %d result: %d", i, result);
         }
 
-        ESP_LOGI(TAG, "Current fan level: %d", fanLevel);
+        ESP_LOGD(TAG, "New fan level: %d", fanSpeed);
         LedState_t newLedColours;
-        switch(fanLevel) {
+        switch(fanSpeed) {
             case 1:
             newLedColours = { 128, 128, 0 };
             break;
@@ -100,15 +109,17 @@ int changeFanSpeed(int fanLevel)
         setLedColour(newLedColours);
 
         // pause to make sure there is no overlap
-        sleepMs(500);
+        sleepMs(RELAY_DISCONNECT_DELAY_MS);
 
-        if (fanLevel > 0) {
-            relay.turn_on_channel(fanLevel);
+        if (fanSpeed > 0) {
+            esp_err_t result = relay.turn_on_channel(fanSpeed);
+            ESP_LOGD(TAG, "Turning off relay %d result: %d", fanSpeed, result);
+
         }
 
-        lastFanLevel = fanLevel;
+        currentFanSpeed = fanSpeed;
     }
-    return fanLevel;
+    return fanSpeed;
 }
 
 // Task to switch fan between levels on buttion press
@@ -118,7 +129,6 @@ void vDetectAndChangeFanSpeed(void *pvParameters)
     static QueueHandle_t *buttonEventQueue = *((QueueHandle_t**)pvParameters);
 
     while (true) {
-        changeFanSpeed(fanLevel);
         if (xQueueReceive(buttonEventQueue, &ev, 1000/portTICK_PERIOD_MS) == pdTRUE) {
             if ((ev.pin == G39) && (ev.event == BUTTON_DOWN)) {
                 increaseFanSpeed();
@@ -128,26 +138,37 @@ void vDetectAndChangeFanSpeed(void *pvParameters)
 }
 
 int increaseFanSpeed() {
+    int fanSpeed = -1;
     if( xSemaphoreTake( xFanSemaphore, ( TickType_t ) 1000 ) == pdTRUE ) {
-        fanLevel++;
-        if (fanLevel > 3) {
-            fanLevel = 0;
+        fanSpeed = currentFanSpeed+1;
+        if (fanSpeed > 3) {
+            fanSpeed = 0;
         }
-        changeFanSpeed(fanLevel);
+        changeFanSpeed(fanSpeed);
         xSemaphoreGive(xFanSemaphore);
     }
-    return fanLevel;
+    return fanSpeed;
 }
 
 int decreaseFanSpeed() {
+    int fanSpeed = -1;
     if( xSemaphoreTake( xFanSemaphore, ( TickType_t ) 1000 ) == pdTRUE ) {
-        fanLevel--;
-        if (fanLevel < 0) {
-            fanLevel = 0;
+        fanSpeed = currentFanSpeed-1;
+        if (fanSpeed < 0) {
+            fanSpeed = 0;
         }
-        changeFanSpeed(fanLevel);
+        changeFanSpeed(fanSpeed);
         xSemaphoreGive(xFanSemaphore);
     }
-    return fanLevel;
+    return fanSpeed;
+}
+
+int getFanSpeed() {
+    int fanSpeed = -1;
+    if( xSemaphoreTake( xFanSemaphore, ( TickType_t ) 1000 ) == pdTRUE ) {
+        fanSpeed = currentFanSpeed;
+        xSemaphoreGive(xFanSemaphore);
+    }
+    return fanSpeed;
 }
 

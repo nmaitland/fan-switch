@@ -61,9 +61,9 @@ void initWifi() {
 
     esp_err_t err = wifi_network_up();
     if (err != ESP_OK) {
-        ESP_LOGE(__func__, "Could not bring up network");
+        ESP_LOGE(TAG, "Could not bring up network");
     }
-    ESP_LOGE(__func__, "Done.");
+    ESP_LOGI(TAG, "Done.");
 }
 
 extern "C" void app_main() {

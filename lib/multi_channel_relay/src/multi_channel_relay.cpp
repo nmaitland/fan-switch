@@ -55,14 +55,14 @@ void Multi_Channel_Relay::channelCtrl(uint8_t state) {
     theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
-void Multi_Channel_Relay::turn_on_channel(uint8_t channel) {
+esp_err_t Multi_Channel_Relay::turn_on_channel(uint8_t channel) {
     channel_state |= (1 << (channel - 1));
-    theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
+    return theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
-void Multi_Channel_Relay::turn_off_channel(uint8_t channel) {
+esp_err_t Multi_Channel_Relay::turn_off_channel(uint8_t channel) {
     channel_state &= ~(1 << (channel - 1));
-    theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
+    return theI2C_p->writeByte(_i2cAddr, CMD_CHANNEL_CTRL, channel_state);
 }
 
 uint8_t Multi_Channel_Relay::scanI2CDevice(void) {
